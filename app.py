@@ -3,24 +3,12 @@ import json
 import os
 from data.case_studies import CASE_STUDIES, DOMAINS
 
-# ------------------------------------------------------------------
-# app.py
-# FAR/CAS Interview Simulator
-# Purpose: Active recall practice using 25 case studies
-# graded by Claude against strong answer frameworks
-# Uses Anthropic API for answer evaluation
-# ------------------------------------------------------------------
-
 st.set_page_config(
     page_title="FAR/CAS Interview Simulator",
     page_icon="🏛",
     layout="wide",
     initial_sidebar_state="expanded"
 )
-
-# ------------------------------------------------------------------
-# SESSION STATE
-# ------------------------------------------------------------------
 
 if 'scores' not in st.session_state:
     st.session_state.scores = {}
@@ -35,14 +23,10 @@ if 'feedback_text' not in st.session_state:
 if 'user_answer' not in st.session_state:
     st.session_state.user_answer = ''
 
-# ------------------------------------------------------------------
-# GRADING FUNCTION — Anthropic API
-# ------------------------------------------------------------------
 
 def grade_answer(scenario, user_answer, key_points,
                  far_framework, far_citations):
     import anthropic
-    import os
 
     key_points_text = '\n'.join(
         f'- {pt}' for pt in key_points)
@@ -78,8 +62,8 @@ Grade this answer and provide feedback in this exact JSON format:
 }}
 
 Be specific about which FAR/CAS citations were mentioned and missed.
-If the candidate mentions a citation in any form (e.g. 31.205-14 or
-FAR 31.205-14 or 205-14) count it as mentioned.
+If the candidate mentions a citation in any form such as 31.205-14
+or FAR 31.205-14 or 205-14 count it as mentioned.
 Return ONLY the JSON object, no other text."""
 
     try:
@@ -109,50 +93,6 @@ Return ONLY the JSON object, no other text."""
             "interview_verdict":   "Error"
         }
 
-
-    data = json.dumps({
-        "model": "claude-sonnet-4-20250514",
-        "max_tokens": 1000,
-        "messages": [{"role": "user", "content": prompt}]
-    }).encode('utf-8')
-
-import os
-req = urllib.request.Request(
-    "https://api.anthropic.com/v1/messages",
-    data=data,
-    headers={
-        "Content-Type":      "application/json",
-        "x-api-key":         os.environ.get(
-                                 "ANTHROPIC_API_KEY", ""),
-        "anthropic-version": "2023-06-01"
-    },
-    method="POST"
-)
-
-try:
-    with urllib.request.urlopen(req) as response:
-        result = json.loads(response.read().decode('utf-8'))
-        text = result['content'][0]['text']
-        clean = text.replace('```json', '').replace(
-            '```', '').strip()
-        return json.loads(clean)
-except Exception as e:
-    return {
-        "score": 0,
-        "grade": "Error",
-        "points_covered": [],
-        "points_missed": key_points[:3],
-        "citations_mentioned": [],
-        "citations_missed": far_citations,
-        "strengths": "Could not evaluate — API error.",
-        "improvements": str(e),
-        "interview_verdict": "Error"
-    }
-
-
-# ------------------------------------------------------------------
-# SIDEBAR
-# ------------------------------------------------------------------
 
 st.sidebar.markdown("## FAR/CAS Simulator")
 st.sidebar.markdown("Director of Finance Interview Prep")
@@ -209,10 +149,6 @@ if st.sidebar.button("Reset All Progress"):
     st.session_state.attempts = {}
     st.rerun()
 
-# ------------------------------------------------------------------
-# FILTER CASES
-# ------------------------------------------------------------------
-
 filtered_cases = CASE_STUDIES.copy()
 
 if selected_domain != "All Domains":
@@ -227,10 +163,6 @@ if difficulty_filter != "All":
         if c['difficulty'] == difficulty_filter
     ]
 
-# ------------------------------------------------------------------
-# MAIN CONTENT
-# ------------------------------------------------------------------
-
 st.title("FAR/CAS Interview Simulator")
 st.caption(
     "25 case studies across 6 domains  ·  "
@@ -241,10 +173,6 @@ st.caption(
 tab1, tab2, tab3 = st.tabs([
     "Practice", "Performance Dashboard", "Reference"
 ])
-
-# ------------------------------------------------------------------
-# TAB 1: PRACTICE
-# ------------------------------------------------------------------
 
 with tab1:
 
@@ -274,11 +202,6 @@ with tab1:
             prev_score = st.session_state.scores.get(
                 selected_id)
             if prev_score is not None:
-                grade_color = (
-                    'green' if prev_score >= 80
-                    else 'orange' if prev_score >= 60
-                    else 'red'
-                )
                 st.metric("Previous Score",
                           f"{prev_score}/100")
             else:
@@ -286,7 +209,6 @@ with tab1:
 
         st.divider()
 
-        # Case header
         c1, c2, c3 = st.columns(3)
         c1.markdown(f"**Domain:** {current['domain']}")
         c2.markdown(f"**Difficulty:** {current['difficulty']}")
@@ -295,16 +217,13 @@ with tab1:
             f"`{'` `'.join(current['far_citations'])}`"
         )
 
-        # Scenario
         st.subheader("Scenario")
         st.info(current['scenario'])
-
         st.markdown(
             f"*Interview question: {current['interview_q']}*")
 
         st.divider()
 
-        # Answer input
         st.subheader("Your Answer")
         st.caption(
             "Write your answer as you would in an interview. "
@@ -331,12 +250,10 @@ with tab1:
                         disabled=len(user_answer.strip()) < 20):
                 if len(user_answer.strip()) < 20:
                     st.warning(
-                        "Please write a more complete answer "
-                        "before submitting.")
+                        "Please write a more complete answer.")
                 else:
                     with st.spinner(
-                        "Grading your answer against the "
-                        "strong answer framework..."):
+                        "Grading your answer..."):
                         feedback = grade_answer(
                             current['scenario'],
                             user_answer,
@@ -360,7 +277,6 @@ with tab1:
                 st.session_state.current_case   = selected_id
                 st.session_state.feedback_text  = None
 
-        # Show feedback
         if (st.session_state.show_feedback and
                 st.session_state.current_case == selected_id and
                 st.session_state.feedback_text):
@@ -369,20 +285,14 @@ with tab1:
             st.divider()
             st.subheader("Feedback")
 
-            score = fb.get('score', 0)
-            grade = fb.get('grade', 'N/A')
+            score   = fb.get('score', 0)
+            grade   = fb.get('grade', 'N/A')
             verdict = fb.get('interview_verdict', '')
 
-            score_color = (
-                'green' if score >= 80
-                else 'orange' if score >= 60
-                else 'red'
-            )
-
             m1, m2, m3 = st.columns(3)
-            m1.metric("Score",    f"{score} / 100")
-            m2.metric("Grade",    grade)
-            m3.metric("Verdict",  verdict)
+            m1.metric("Score",   f"{score} / 100")
+            m2.metric("Grade",   grade)
+            m3.metric("Verdict", verdict)
 
             col_good, col_miss = st.columns(2)
 
@@ -390,7 +300,6 @@ with tab1:
                 st.markdown("**Points Covered**")
                 for pt in fb.get('points_covered', []):
                     st.success(f"✓ {pt}")
-
                 st.markdown("**Citations Mentioned**")
                 for cit in fb.get('citations_mentioned', []):
                     st.success(f"✓ {cit}")
@@ -399,32 +308,24 @@ with tab1:
                 st.markdown("**Points Missed**")
                 for pt in fb.get('points_missed', []):
                     st.error(f"✗ {pt}")
-
                 st.markdown("**Citations Missed**")
                 for cit in fb.get('citations_missed', []):
                     st.error(f"✗ {cit}")
 
             st.markdown("**Strengths**")
             st.write(fb.get('strengths', ''))
-
             st.markdown("**Areas to Improve**")
             st.write(fb.get('improvements', ''))
 
-        # Always show framework option
-        if (st.session_state.current_case == selected_id):
+        if st.session_state.current_case == selected_id:
             with st.expander(
                 "View Strong Answer Framework and Key Points"
             ):
                 st.markdown("**FAR/CAS Framework:**")
                 st.info(current['far_framework'])
-
                 st.markdown("**All Key Points:**")
                 for pt in current['key_points']:
                     st.write(f"• {pt}")
-
-# ------------------------------------------------------------------
-# TAB 2: PERFORMANCE DASHBOARD
-# ------------------------------------------------------------------
 
 with tab2:
     st.subheader("Performance Dashboard")
@@ -437,9 +338,7 @@ with tab2:
     else:
         import pandas as pd
         import plotly.express as px
-        import plotly.graph_objects as go
 
-        # Build performance dataframe
         perf_rows = []
         for case_id, score in st.session_state.scores.items():
             case = next(
@@ -461,7 +360,6 @@ with tab2:
 
         perf_df = pd.DataFrame(perf_rows)
 
-        # Summary metrics
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Cases Attempted",
                   f"{len(perf_df)} / 25")
@@ -536,10 +434,6 @@ with tab2:
             width='stretch'
         )
 
-# ------------------------------------------------------------------
-# TAB 3: REFERENCE
-# ------------------------------------------------------------------
-
 with tab3:
     st.subheader("FAR/CAS Quick Reference")
 
@@ -570,6 +464,5 @@ with tab3:
             with col_b:
                 st.markdown("**Strong Answer Framework**")
                 st.info(case['far_framework'])
-
                 st.markdown("**Interview Question**")
                 st.caption(case['interview_q'])
