@@ -41,7 +41,8 @@ if 'user_answer' not in st.session_state:
 
 def grade_answer(scenario, user_answer, key_points,
                  far_framework, far_citations):
-    import urllib.request
+    import anthropic
+    import os
 
     key_points_text = '\n'.join(
         f'- {pt}' for pt in key_points)
@@ -77,7 +78,37 @@ Grade this answer and provide feedback in this exact JSON format:
 }}
 
 Be specific about which FAR/CAS citations were mentioned and missed.
+If the candidate mentions a citation in any form (e.g. 31.205-14 or
+FAR 31.205-14 or 205-14) count it as mentioned.
 Return ONLY the JSON object, no other text."""
+
+    try:
+        client = anthropic.Anthropic(
+            api_key=os.environ.get("ANTHROPIC_API_KEY", "")
+        )
+        message = client.messages.create(
+            model="claude-sonnet-4-20250514",
+            max_tokens=1000,
+            messages=[{"role": "user", "content": prompt}]
+        )
+        text  = message.content[0].text
+        clean = text.replace('```json', '').replace(
+            '```', '').strip()
+        return json.loads(clean)
+
+    except Exception as e:
+        return {
+            "score":               0,
+            "grade":               "Error",
+            "points_covered":      [],
+            "points_missed":       key_points[:3],
+            "citations_mentioned": [],
+            "citations_missed":    far_citations,
+            "strengths":           "Could not evaluate — API error.",
+            "improvements":        str(e),
+            "interview_verdict":   "Error"
+        }
+
 
     data = json.dumps({
         "model": "claude-sonnet-4-20250514",
@@ -85,32 +116,39 @@ Return ONLY the JSON object, no other text."""
         "messages": [{"role": "user", "content": prompt}]
     }).encode('utf-8')
 
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
-        data=data,
-        headers={"Content-Type": "application/json"},
-        method="POST"
-    )
+import os
+req = urllib.request.Request(
+    "https://api.anthropic.com/v1/messages",
+    data=data,
+    headers={
+        "Content-Type":      "application/json",
+        "x-api-key":         os.environ.get(
+                                 "ANTHROPIC_API_KEY", ""),
+        "anthropic-version": "2023-06-01"
+    },
+    method="POST"
+)
 
-    try:
-        with urllib.request.urlopen(req) as response:
-            result = json.loads(response.read().decode('utf-8'))
-            text = result['content'][0]['text']
-            clean = text.replace('```json', '').replace(
-                '```', '').strip()
-            return json.loads(clean)
-    except Exception as e:
-        return {
-            "score": 0,
-            "grade": "Error",
-            "points_covered": [],
-            "points_missed": key_points[:3],
-            "citations_mentioned": [],
-            "citations_missed": far_citations,
-            "strengths": "Could not evaluate — API error.",
-            "improvements": str(e),
-            "interview_verdict": "Error"
-        }
+try:
+    with urllib.request.urlopen(req) as response:
+        result = json.loads(response.read().decode('utf-8'))
+        text = result['content'][0]['text']
+        clean = text.replace('```json', '').replace(
+            '```', '').strip()
+        return json.loads(clean)
+except Exception as e:
+    return {
+        "score": 0,
+        "grade": "Error",
+        "points_covered": [],
+        "points_missed": key_points[:3],
+        "citations_mentioned": [],
+        "citations_missed": far_citations,
+        "strengths": "Could not evaluate — API error.",
+        "improvements": str(e),
+        "interview_verdict": "Error"
+    }
+
 
 # ------------------------------------------------------------------
 # SIDEBAR
